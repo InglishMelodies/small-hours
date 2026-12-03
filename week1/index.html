@@ -306,6 +306,8 @@ details.cast[open] summary:after{transform:rotate(180deg)}
 .reps{display:flex;gap:6px;align-items:center;margin-top:7px;font-size:12.5px;color:var(--muted)}
 .reps button{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line);background:#fff;font-weight:800;font-size:13px}
 .reps button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.player .pb.slow{white-space:nowrap}
+.player .pb.slow.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:800}
 .phone-tip{display:flex;gap:10px;align-items:flex-start;background:var(--yellow-soft);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
 
 /* particle */
@@ -862,7 +864,7 @@ R.clip_gap_fill=(b,body,r)=>{
 /* --- audio player --- */
 let currentAudio=null;
 function sceneAudioSrc(sceneId){for(const id of ORDER){const b=BL[id].b;if((b.type==='scene_audio'||b.type==='story_sting')&&b.scene_id===sceneId)return{src:b.audio_file,title:b.title}}return null}
-function player(src,{compact=false,onEnded,onMissing,onPlay,segment}={}){
+function player(src,{compact=false,onEnded,onMissing,onPlay,segment,slow=false}={}){
   const wrap=h('<div></div>');
   const missing=()=>{wrap.innerHTML='';wrap.appendChild(h(`<div class="missing"><span class="ic">🎙️</span><span><b>Audio coming soon</b><span>The audio is being recorded. For now, read the ${compact?'text':'transcript'} instead.</span></span></div>`));onMissing&&onMissing()};
   if(!src){missing();return wrap}
@@ -880,7 +882,12 @@ function player(src,{compact=false,onEnded,onMissing,onPlay,segment}={}){
   a.addEventListener('ended',()=>{pp.textContent='↻';onEnded&&onEnded()});
   pp.onclick=()=>{if(a.paused){if(seg&&(a.currentTime<seg[0]||a.currentTime>=seg[1]))a.currentTime=seg[0];const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{})}else a.pause()};
   $('.back',p).onclick=()=>{a.currentTime=Math.max(seg?seg[0]:0,a.currentTime-5)};
-  $('.rate',p).onclick=e=>{const on=a.playbackRate===1;a.playbackRate=on?0.85:1;e.currentTarget.classList.toggle('on',on)};
+  const keepPitch=()=>{try{a.preservesPitch=true;a.webkitPreservesPitch=true;a.mozPreservesPitch=true}catch(e){}};
+  let slowBt=null;
+  const setSlow=on=>{if(!slowBt)return;slowBt.classList.toggle('on',on);slowBt.setAttribute('aria-pressed',on?'true':'false');slowBt.textContent=on?'🐢 0.75× on':'🐢 0.75×'};
+  $('.rate',p).onclick=e=>{const on=a.playbackRate!==0.85;keepPitch();a.playbackRate=on?0.85:1;e.currentTarget.classList.toggle('on',on);setSlow(false)};
+  if(slow){slowBt=h('<button class="pb slow" type="button" title="Slow down to 0.75× (natural pitch)" aria-pressed="false">🐢 0.75×</button>');p.appendChild(slowBt);
+    slowBt.onclick=()=>{const on=a.playbackRate!==0.75;keepPitch();a.playbackRate=on?0.75:1;setSlow(on);$('.rate',p).classList.remove('on')}}
   $('.pbar',p).addEventListener('pointerdown',e=>{const rc=e.currentTarget.getBoundingClientRect();const x=(e.clientX-rc.left)/rc.width;const d=seg?seg[1]-seg[0]:a.duration;if(d&&isFinite(d))a.currentTime=(seg?seg[0]:0)+x*d});
   return wrap}
 
@@ -1069,7 +1076,7 @@ function shadowInto(sd,body,sid){
   if(!perLine)scenes.forEach(id=>{const sc=sceneAudioSrc(id);if(sc){body.appendChild(h(`<p class="small muted speak-only" style="margin:0">🎧 Find the lines in the scene: <b>${esc(sc.title||'')}</b></p>`));const p=player(sc.src,{compact:true});p.classList.add('speak-only');body.appendChild(p)}});
   const st=bd(sid);st.reps=st.reps||{};
   lines.forEach(l=>{const row=h(`<div class="sh-line"><div class="who-tag">${esc(l.speaker||'')}</div><div class="mk">${esc(l.marked||l.text).replace(/‿/g,'<span class="lk">‿</span>')}</div>${l.focus?`<div class="focus">🎯 ${esc(l.focus)}</div>`:''}<div class="pl-slot speak-only"></div><div class="reps speak-only"><span>Repeat:</span></div></div>`);
-    if(perLine){const sc=sceneAudioSrc(l.scene_id)||{};const src=l.audio_file||sc.src;$('.pl-slot',row).appendChild(player(src,{compact:true,segment:l.audio_file?null:[l.start_s,l.end_s]}))}
+    if(perLine){const sc=sceneAudioSrc(l.scene_id)||{};const src=l.audio_file||sc.src;$('.pl-slot',row).appendChild(player(src,{compact:true,slow:true,segment:l.audio_file?null:[l.start_s,l.end_s]}))}
     const rp=$('.reps',row);for(let k=1;k<=3;k++){const bt=h(`<button aria-label="repeat ${k}">${k}</button>`);const key=l.n+'_'+k;bt.classList.toggle('on',!!st.reps[key]);bt.onclick=()=>{st.reps[key]=!st.reps[key];bt.classList.toggle('on',!!st.reps[key]);save();if(st.reps[key])pop(bt)};rp.appendChild(bt)}
     body.appendChild(row)});
   if(sd.audio_source)body.appendChild(h(`<p class="small muted" style="margin:6px 0 0">🎙 Audio: ${esc(sd.audio_source)}.</p>`));
